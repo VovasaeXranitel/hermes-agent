@@ -115,7 +115,7 @@ class HermesRuntime:
                 verbose_logging=False,
                 log_prefix_chars=0,
                 enabled_toolsets=self.settings.toolsets,
-                ephemeral_system_prompt=system_prompt,
+                ephemeral_system_prompt=compose_hub_system_prompt(system_prompt),
                 session_id=session_id,
                 platform="hub",
                 user_id=subject,

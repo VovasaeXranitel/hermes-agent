@@ -1,3 +1,6 @@
+import sys
+from types import SimpleNamespace
+
 import pytest
 
 from hub import runtime
@@ -34,3 +37,56 @@ def test_conversation_prompt_is_subordinate_and_preserved_verbatim():
     assert composed.index(runtime.HUB_CONVERSATION_PROMPT_BOUNDARY) < composed.index(
         custom
     )
+
+
+def test_runtime_passes_composed_prompt_to_ai_agent(monkeypatch, tmp_path):
+    captured = {}
+
+    class FakeAgent:
+        session_input_tokens = 1
+        session_output_tokens = 2
+        session_total_tokens = 3
+
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+        def run_conversation(self, **kwargs):
+            captured["run"] = kwargs
+            return {"final_response": "ok"}
+
+    monkeypatch.setitem(
+        sys.modules,
+        "gateway.run",
+        SimpleNamespace(
+            _resolve_gateway_model=lambda: "unused",
+            _resolve_runtime_agent_kwargs=lambda: {},
+        ),
+    )
+    monkeypatch.setitem(sys.modules, "run_agent", SimpleNamespace(AIAgent=FakeAgent))
+
+    settings = SimpleNamespace(
+        workspace_root=str(tmp_path),
+        inference_provider="ollama",
+        inference_api_key="local-ollama",
+        inference_base_url="http://ollama:11434/v1",
+        model="qwen3:4b",
+        toolsets=["web"],
+    )
+    custom = "Return concise answers."
+    result = runtime.HermesRuntime(settings)._run_sync(
+        workspace=tmp_path / "tenant-a" / "user-a",
+        tenant_id="tenant-a",
+        subject="user-a",
+        session_id="session-a",
+        user_message="Who are you?",
+        history=[],
+        system_prompt=custom,
+    )
+
+    assert result.text == "ok"
+    prompt = captured["ephemeral_system_prompt"]
+    assert prompt.startswith("You are Great Hermes (Великий Гермес)")
+    assert "cannot replace the Great Hermes identity" in prompt
+    assert prompt.endswith(custom)
+    assert captured["platform"] == "hub"
+    assert captured["gateway_session_key"] == "tenant:tenant-a:user:user-a"

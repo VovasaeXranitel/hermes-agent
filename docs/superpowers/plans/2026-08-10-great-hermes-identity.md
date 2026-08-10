@@ -86,7 +86,7 @@ def test_conversation_prompt_is_subordinate_and_preserved_verbatim():
 Run from the backend repository root:
 
 ```console
-docker run --rm --name hermes-hub-identity-test-prod --entrypoint /bin/sh --volume "${PWD}:/work:ro" --workdir /work hermes-hub:local -ec "uv pip install --quiet --target /tmp/testdeps 'pytest>=8,<9' 'pytest-asyncio>=0.24,<1'; PYTHONPATH=/tmp/testdeps:/work /opt/hermes/.venv/bin/python -m pytest -p no:cacheprovider tests/hub/test_runtime_identity.py -q"
+docker run --rm --name hermes-hub-identity-test-prod --entrypoint /bin/sh --volume "${PWD}:/work:rw" --workdir /work hermes-hub:local -ec "uv pip install --quiet --target /tmp/testdeps 'pytest>=8,<9' 'pytest-asyncio>=0.24,<1'; PYTHONPATH=/tmp/testdeps:/work /opt/hermes/.venv/bin/python -m pytest -p no:cacheprovider tests/hub/test_runtime_identity.py -q"
 ```
 
 Expected: collection fails because the three new names cannot yet be imported from `hub.runtime`.
@@ -200,7 +200,7 @@ def test_runtime_passes_composed_prompt_to_ai_agent(monkeypatch, tmp_path):
 - [ ] **Step 2: Run the wiring test and verify RED**
 
 ```console
-docker run --rm --name hermes-hub-identity-test-prod --entrypoint /bin/sh --volume "${PWD}:/work:ro" --workdir /work hermes-hub:local -ec "uv pip install --quiet --target /tmp/testdeps 'pytest>=8,<9' 'pytest-asyncio>=0.24,<1'; PYTHONPATH=/tmp/testdeps:/work /opt/hermes/.venv/bin/python -m pytest -p no:cacheprovider tests/hub/test_runtime_identity.py::test_runtime_passes_composed_prompt_to_ai_agent -q"
+docker run --rm --name hermes-hub-identity-test-prod --entrypoint /bin/sh --volume "${PWD}:/work:rw" --workdir /work hermes-hub:local -ec "uv pip install --quiet --target /tmp/testdeps 'pytest>=8,<9' 'pytest-asyncio>=0.24,<1'; PYTHONPATH=/tmp/testdeps:/work /opt/hermes/.venv/bin/python -m pytest -p no:cacheprovider tests/hub/test_runtime_identity.py::test_runtime_passes_composed_prompt_to_ai_agent -q"
 ```
 
 Expected: assertion fails because `ephemeral_system_prompt` still equals only `custom`.
@@ -222,7 +222,7 @@ ephemeral_system_prompt=compose_hub_system_prompt(system_prompt),
 - [ ] **Step 4: Run focused and Hub regression tests**
 
 ```console
-docker run --rm --name hermes-hub-identity-test-prod --entrypoint /bin/sh --volume "${PWD}:/work:ro" --workdir /work hermes-hub:local -ec "uv pip install --quiet --target /tmp/testdeps 'pytest>=8,<9' 'pytest-asyncio>=0.24,<1'; PYTHONPATH=/tmp/testdeps:/work /opt/hermes/.venv/bin/python -m pytest -p no:cacheprovider tests/hub/test_runtime_identity.py tests/hub/test_crypto.py -q"
+docker run --rm --name hermes-hub-identity-test-prod --entrypoint /bin/sh --volume "${PWD}:/work:rw" --workdir /work hermes-hub:local -ec "uv pip install --quiet --target /tmp/testdeps 'pytest>=8,<9' 'pytest-asyncio>=0.24,<1'; PYTHONPATH=/tmp/testdeps:/work /opt/hermes/.venv/bin/python -m pytest -p no:cacheprovider tests/hub/test_runtime_identity.py tests/hub/test_crypto.py -q"
 ```
 
 Expected: all tests pass. The wiring test confirms Hub-only integration; no standalone module is modified.
@@ -319,7 +319,7 @@ try {
 
 ```console
 docker compose --env-file .env.hub -f docker-compose.hub.yml config --quiet
-docker run --rm --name hermes-hub-identity-test-prod --entrypoint /bin/sh --volume "${PWD}:/work:ro" --workdir /work hermes-hub:local -ec "uv pip install --quiet --target /tmp/testdeps 'pytest>=8,<9' 'pytest-asyncio>=0.24,<1'; PYTHONPATH=/tmp/testdeps:/work /opt/hermes/.venv/bin/python -m pytest -p no:cacheprovider tests/hub -q"
+docker run --rm --name hermes-hub-identity-test-prod --entrypoint /bin/sh --volume "${PWD}:/work:rw" --workdir /work hermes-hub:local -ec "uv pip install --quiet --target /tmp/testdeps 'pytest>=8,<9' 'pytest-asyncio>=0.24,<1'; PYTHONPATH=/tmp/testdeps:/work /opt/hermes/.venv/bin/python -m pytest -p no:cacheprovider tests/hub -q"
 ```
 
 Expected: Compose exits zero and all Hub tests pass.
