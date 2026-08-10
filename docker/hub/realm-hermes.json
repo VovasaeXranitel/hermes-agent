@@ -1,0 +1,123 @@
+{
+    "realm":  "hermes",
+    "enabled":  true,
+    "displayName":  "Hermes Hub",
+    "sslRequired":  "external",
+    "registrationAllowed":  false,
+    "resetPasswordAllowed":  true,
+    "rememberMe":  true,
+    "bruteForceProtected":  true,
+    "permanentLockout":  false,
+    "maxFailureWaitSeconds":  900,
+    "failureFactor":  5,
+    "verifyEmail":  true,
+    "loginWithEmailAllowed":  true,
+    "duplicateEmailsAllowed":  false,
+    "roles":  {
+                  "realm":  [
+                                {
+                                    "name":  "platform-admin",
+                                    "description":  "Global Hermes Hub administrator"
+                                },
+                                {
+                                    "name":  "platform-owner",
+                                    "description":  "May create and own tenants"
+                                },
+                                {
+                                    "name":  "hub-user",
+                                    "description":  "May access Hermes Hub"
+                                }
+                            ]
+              },
+    "clients":  [
+                    {
+                        "clientId":  "hermes-hub-api",
+                        "name":  "Hermes Hub API",
+                        "enabled":  true,
+                        "bearerOnly":  true,
+                        "publicClient":  false,
+                        "protocol":  "openid-connect"
+                    },
+                    {
+                        "clientId":  "hermes-hub-cli",
+                        "name":  "Hermes Hub CLI",
+                        "enabled":  true,
+                        "publicClient":  true,
+                        "standardFlowEnabled":  true,
+                        "directAccessGrantsEnabled":  true,
+                        "redirectUris":  [
+                                             "http://localhost:*/*",
+                                             "http://localhost:4173/*"
+                                         ],
+                        "webOrigins":  [
+                                           "http://localhost:*",
+                                           "http://localhost:4173"
+                                       ],
+                        "protocol":  "openid-connect",
+                        "protocolMappers":  [
+                                                {
+                                                    "name":  "hermes-hub-api-audience",
+                                                    "protocol":  "openid-connect",
+                                                    "protocolMapper":  "oidc-audience-mapper",
+                                                    "consentRequired":  false,
+                                                    "config":  {
+                                                                   "included.client.audience":  "hermes-hub-api",
+                                                                   "access.token.claim":  "true"
+                                                               }
+                                                }
+                                            ]
+                    },
+                    {
+                        "clientId":  "hermes-hub-admin",
+                        "name":  "Hermes Hub identity administration",
+                        "enabled":  true,
+                        "publicClient":  false,
+                        "secret":  "${HUB_KEYCLOAK_ADMIN_CLIENT_SECRET}",
+                        "serviceAccountsEnabled":  true,
+                        "standardFlowEnabled":  false,
+                        "directAccessGrantsEnabled":  false,
+                        "protocol":  "openid-connect"
+                    }
+                ],
+    "users":  [
+                  {
+                      "username":  "service-account-hermes-hub-admin",
+                      "enabled":  true,
+                      "serviceAccountClientId":  "hermes-hub-admin",
+                      "clientRoles":  {
+                                          "realm-management":  [
+                                                                   "manage-users",
+                                                                   "view-users",
+                                                                   "query-users"
+                                                               ]
+                                      }
+                  },
+                  {
+                      "username":  "owner",
+                      "firstName":  "Hermes",
+                      "lastName":  "Owner",
+                      "email":  "owner@hermes.local",
+                      "emailVerified":  true,
+                      "enabled":  true,
+                      "realmRoles":  [
+                                         "platform-admin",
+                                         "platform-owner",
+                                         "hub-user"
+                                     ],
+                      "credentials":  [
+                                          {
+                                              "type":  "password",
+                                              "value":  "${HUB_BOOTSTRAP_PASSWORD}",
+                                              "temporary":  false
+                                          }
+                                      ]
+                  }
+              ],
+    "loginTheme":  "hermes",
+    "internationalizationEnabled":  true,
+    "defaultLocale":  "ru",
+    "supportedLocales":  [
+                             "ru",
+                             "en"
+                         ]
+}

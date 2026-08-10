@@ -141,6 +141,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+hub = [
+  "asyncpg==0.31.0",
+  "redis[hiredis]>=6.2.0,<7",
+  "email-validator>=2.2.0,<3",
+]
 # Native Anthropic provider — only needed when provider=anthropic (not via
 # OpenRouter or other aggregators).
 anthropic = ["anthropic==0.87.0"]  # CVE-2026-34450, CVE-2026-34452

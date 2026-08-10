@@ -1241,6 +1241,7 @@ class APIServerAdapter(BasePlatformAdapter):
         tool_complete_callback=None,
         gateway_session_key: Optional[str] = None,
         route: Optional[Dict[str, Any]] = None,
+        persist: bool = True,
     ) -> Any:
         """
         Create an AIAgent instance using the gateway's runtime config.
@@ -1361,6 +1362,14 @@ class APIServerAdapter(BasePlatformAdapter):
             reasoning_config=reasoning_config,
             gateway_session_key=gateway_session_key,
         )
+        # Multi-user control planes may keep the canonical transcript in an
+        # encrypted tenant store and use Hermes strictly as an execution
+        # engine.  In that mode no plaintext copy may reach state.db or the
+        # JSON session snapshots.  Persistence is enabled by default so all
+        # existing CLI/API behaviour remains unchanged.
+        if not persist:
+            agent._persist_disabled = True
+            agent._session_json_enabled = False
         return agent
 
     # ------------------------------------------------------------------
@@ -2064,6 +2073,14 @@ class APIServerAdapter(BasePlatformAdapter):
         if auth_err:
             return auth_err
 
+        # This header is intentionally accepted only after the API bearer
+        # check above.  It is used by the Hermes Hub trusted backend to make
+        # this endpoint stateless while retaining the normal persistent
+        # behaviour for every existing caller.
+        persist = not _coerce_request_bool(
+            request.headers.get("X-Hermes-Stateless"), default=False
+        )
+
         # Bound total in-flight agent runs (configurable; #7483).
         limited = self._concurrency_limited_response()
         if limited is not None:
@@ -2279,6 +2296,7 @@ class APIServerAdapter(BasePlatformAdapter):
                 agent_ref=agent_ref,
                 gateway_session_key=gateway_session_key,
                 route=route,
+                persist=persist,
             ))
             # Ensure SSE drain loops can terminate without relying on polling
             # agent_task.done(), which can race with queue timeout checks.
@@ -2299,6 +2317,7 @@ class APIServerAdapter(BasePlatformAdapter):
                 session_id=session_id,
                 gateway_session_key=gateway_session_key,
                 route=route,
+                persist=persist,
             )
 
         idempotency_key = request.headers.get("Idempotency-Key")
@@ -4031,6 +4050,7 @@ class APIServerAdapter(BasePlatformAdapter):
         agent_ref: Optional[list] = None,
         gateway_session_key: Optional[str] = None,
         route: Optional[Dict[str, Any]] = None,
+        persist: bool = True,
     ) -> tuple:
         """
         Create an agent and run a conversation in a thread executor.
@@ -4067,6 +4087,7 @@ class APIServerAdapter(BasePlatformAdapter):
                     tool_complete_callback=tool_complete_callback,
                     gateway_session_key=gateway_session_key,
                     route=route,
+                    persist=persist,
                 )
                 if agent_ref is not None:
                     agent_ref[0] = agent

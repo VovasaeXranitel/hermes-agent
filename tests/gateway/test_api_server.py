@@ -3501,6 +3501,52 @@ class TestConversationParameter:
 
 class TestSessionIdHeader:
     @pytest.mark.asyncio
+    async def test_stateless_header_disables_agent_persistence(self, auth_adapter):
+        """Trusted control planes can keep the canonical encrypted transcript.
+
+        The adapter must propagate the opt-out to agent creation without
+        changing the persistent default used by existing API clients.
+        """
+        mock_result = {"final_response": "OK", "messages": [], "api_calls": 1}
+        app = _create_app(auth_adapter)
+        async with TestClient(TestServer(app)) as cli:
+            with patch.object(auth_adapter, "_run_agent", new_callable=AsyncMock) as mock_run:
+                mock_run.return_value = (
+                    mock_result,
+                    {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0},
+                )
+                resp = await cli.post(
+                    "/v1/chat/completions",
+                    headers={
+                        "Authorization": "Bearer sk-secret",
+                        "X-Hermes-Stateless": "true",
+                    },
+                    json={"model": "hermes-agent", "messages": [{"role": "user", "content": "Hi"}]},
+                )
+
+            assert resp.status == 200
+            assert mock_run.call_args.kwargs["persist"] is False
+
+    @pytest.mark.asyncio
+    async def test_agent_persistence_remains_enabled_by_default(self, auth_adapter):
+        mock_result = {"final_response": "OK", "messages": [], "api_calls": 1}
+        app = _create_app(auth_adapter)
+        async with TestClient(TestServer(app)) as cli:
+            with patch.object(auth_adapter, "_run_agent", new_callable=AsyncMock) as mock_run:
+                mock_run.return_value = (
+                    mock_result,
+                    {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0},
+                )
+                resp = await cli.post(
+                    "/v1/chat/completions",
+                    headers={"Authorization": "Bearer sk-secret"},
+                    json={"model": "hermes-agent", "messages": [{"role": "user", "content": "Hi"}]},
+                )
+
+            assert resp.status == 200
+            assert mock_run.call_args.kwargs["persist"] is True
+
+    @pytest.mark.asyncio
     async def test_new_session_response_includes_session_id_header(self, adapter):
         """Without X-Hermes-Session-Id, a new session is created and returned in the header."""
         mock_result = {"final_response": "Hello!", "messages": [], "api_calls": 1}
