@@ -1,0 +1,231 @@
+name: hermes-hub
+
+services:
+  postgres:
+    container_name: hermes-hub-postgres-prod
+    image: postgres:18.4-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: platform_bootstrap
+      POSTGRES_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD}
+      POSTGRES_DB: postgres
+      HUB_DB_PASSWORD: ${HUB_DB_PASSWORD}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+    volumes:
+      - hub-postgres:/var/lib/postgresql
+      - ./docker/hub/postgres-init.sh:/docker-entrypoint-initdb.d/00-bootstrap.sh:ro
+      - ./hub/schema.sql:/opt/hermes-hub/schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U platform_bootstrap -d hermes_hub"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks: [identity, data]
+    security_opt: [no-new-privileges:true]
+
+  hub-migrate:
+    profiles: [init]
+    image: postgres:18.4-alpine
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        PGPASSWORD="$$POSTGRES_BOOTSTRAP_PASSWORD"
+        psql -v ON_ERROR_STOP=1 -h postgres -U platform_bootstrap -d hermes_hub
+        -f /opt/hermes-hub/schema.sql
+    environment:
+      POSTGRES_BOOTSTRAP_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD}
+    volumes:
+      - ./hub/schema.sql:/opt/hermes-hub/schema.sql:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [data]
+    security_opt: [no-new-privileges:true]
+
+  redis:
+    container_name: hermes-hub-redis-prod
+    image: redis:8.8-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    volumes:
+      - hub-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [data]
+    security_opt: [no-new-privileges:true]
+
+  ollama:
+    container_name: hermes-hub-ollama-prod
+    image: ollama/ollama:0.30.8
+    restart: unless-stopped
+    gpus: all
+    volumes:
+      - hub-ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    networks: [execution]
+    security_opt: [no-new-privileges:true]
+
+  ollama-pull:
+    profiles: [init]
+    image: ollama/ollama:0.30.8
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["OLLAMA_HOST=http://ollama:11434 ollama pull qwen3:4b"]
+    depends_on:
+      ollama: {condition: service_healthy}
+    networks: [execution]
+
+  keycloak:
+    container_name: hermes-hub-keycloak-prod
+    image: quay.io/keycloak/keycloak:26.7.0
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak_app
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HOSTNAME: https://app.thegreathermes.us
+      KC_HOSTNAME_STRICT: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: kcadmin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_BOOTSTRAP_PASSWORD}
+      HUB_KEYCLOAK_ADMIN_CLIENT_SECRET: ${HUB_KEYCLOAK_ADMIN_CLIENT_SECRET}
+      HUB_BOOTSTRAP_PASSWORD: ${HUB_BOOTSTRAP_PASSWORD}
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000;
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3;
+          grep -Eq '"status"[[:space:]]*:[[:space:]]*"UP"' <&3
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    volumes:
+      - ./docker/hub/realm-hermes.json:/opt/keycloak/data/import/realm-hermes.json:ro
+      - ./docker/hub/themes/hermes:/opt/keycloak/themes/hermes:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [edge, identity]
+    security_opt: [no-new-privileges:true]
+
+  hub-seed:
+    profiles: [init]
+    image: alpine:3.22
+    command:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        for f in config.yaml .env auth.json; do
+          if [ -f "/source/$$f" ] && [ ! -e "/target/$$f" ]; then cp "/source/$$f" "/target/$$f"; fi
+        done
+        chown -R 10000:10000 /target
+        chown -R 10000:10000 /workspaces
+    volumes:
+      - ${HERMES_HOST_HOME}:/source:ro
+      - hub-runtime:/target
+      - hub-workspaces:/workspaces
+    networks: [data]
+
+  hub-api:
+    container_name: hermes-hub-api-prod
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: hermes-hub:local
+    restart: unless-stopped
+    user: "10000:10000"
+    entrypoint: ["/opt/hermes/.venv/bin/python"]
+    command: ["-m", "uvicorn", "hub.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+    env_file: [.env.hub]
+    environment:
+      HUB_DATABASE_URL: postgresql://hermes_hub_app:${HUB_DB_PASSWORD}@postgres:5432/hermes_hub
+      HUB_REDIS_URL: redis://redis:6379/0
+      HUB_OIDC_ISSUER: http://keycloak:8080/realms/hermes
+      HUB_OIDC_PUBLIC_ISSUER: https://app.thegreathermes.us/realms/hermes
+      HUB_KEYCLOAK_ADMIN_URL: http://keycloak:8080
+      HUB_KEYCLOAK_ADMIN_CLIENT_SECRET: ${HUB_KEYCLOAK_ADMIN_CLIENT_SECRET}
+      HUB_MASTER_KEY: ${HUB_MASTER_KEY}
+      HUB_WORKSPACE_ROOT: /var/lib/hermes-hub/workspaces
+      HUB_MODEL: qwen3:4b
+      HUB_INFERENCE_PROVIDER: ollama
+      HUB_INFERENCE_BASE_URL: http://ollama:11434/v1
+      HUB_INFERENCE_API_KEY: local-ollama
+      HERMES_HOME: /opt/data
+    ports:
+      - "127.0.0.1:8090:8000"
+    healthcheck:
+      test: ["CMD", "/opt/hermes/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - hub-runtime:/opt/data
+      - hub-workspaces:/var/lib/hermes-hub/workspaces
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+    networks: [edge, identity, data, execution]
+    security_opt: [no-new-privileges:true]
+
+  hub-worker:
+    container_name: hermes-hub-worker-prod
+    image: hermes-hub:local
+    restart: unless-stopped
+    user: "10000:10000"
+    entrypoint: ["/opt/hermes/.venv/bin/python"]
+    command: ["-m", "hub.worker"]
+    env_file: [.env.hub]
+    environment:
+      HUB_DATABASE_URL: postgresql://hermes_hub_app:${HUB_DB_PASSWORD}@postgres:5432/hermes_hub
+      HUB_REDIS_URL: redis://redis:6379/0
+      HUB_MASTER_KEY: ${HUB_MASTER_KEY}
+      HUB_WORKSPACE_ROOT: /var/lib/hermes-hub/workspaces
+      HUB_MODEL: qwen3:4b
+      HUB_INFERENCE_PROVIDER: ollama
+      HUB_INFERENCE_BASE_URL: http://ollama:11434/v1
+      HUB_INFERENCE_API_KEY: local-ollama
+      HERMES_HOME: /opt/data
+    volumes:
+      - hub-runtime:/opt/data
+      - hub-workspaces:/var/lib/hermes-hub/workspaces
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      hub-api: {condition: service_healthy}
+    networks: [data, execution]
+    security_opt: [no-new-privileges:true]
+
+networks:
+  edge:
+    name: hermes-hub-edge
+    external: true
+  identity:
+    internal: false
+  data:
+    internal: true
+  execution:
+    internal: false
+
+volumes:
+  hub-postgres:
+  hub-redis:
+  hub-runtime:
+  hub-workspaces:
+  hub-ollama:

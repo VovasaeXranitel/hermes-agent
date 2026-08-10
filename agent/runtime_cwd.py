@@ -50,6 +50,11 @@ def clear_session_cwd() -> None:
     _SESSION_CWD.set("")
 
 
+def reset_session_cwd(token: Token) -> None:
+    """Restore a previous logical cwd after a scoped override."""
+    _SESSION_CWD.reset(token)
+
+
 def _session_cwd_override() -> str:
     value = _SESSION_CWD.get()
     if value is _UNSET:

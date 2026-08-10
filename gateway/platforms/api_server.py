@@ -2598,6 +2598,7 @@ class APIServerAdapter(BasePlatformAdapter):
         route: Optional[Dict[str, Any]] = None,
         session_model: Optional[str] = None,
         confirmed_runtime_lock: bool = False,
+        persist: bool = True,
     ) -> Any:
         """
         Create an AIAgent instance using the gateway's runtime config.
@@ -2925,6 +2926,13 @@ class APIServerAdapter(BasePlatformAdapter):
                 else "global"
             ),
         }
+        # Multi-user control planes may keep the canonical transcript in an
+        # encrypted tenant store and use Hermes strictly as an execution
+        # engine. In that mode no plaintext copy may reach state.db or JSON
+        # session snapshots. Persistence remains enabled for existing callers.
+        if not persist:
+            agent._persist_disabled = True
+            agent._session_json_enabled = False
         return agent
 
     # ------------------------------------------------------------------
@@ -4020,6 +4028,13 @@ class APIServerAdapter(BasePlatformAdapter):
     @_admit_api_agent_request
     async def _handle_chat_completions(self, request: "web.Request") -> "web.Response":
         """POST /v1/chat/completions — OpenAI Chat Completions format."""
+        # Accepted only after the route's bearer-auth middleware has admitted
+        # the request. Hermes Hub owns the encrypted canonical transcript and
+        # asks this execution endpoint not to create a plaintext duplicate.
+        persist = not _coerce_request_bool(
+            request.headers.get("X-Hermes-Stateless"), default=False
+        )
+
         # Bound total in-flight agent runs (configurable; #7483).
         limited = self._concurrency_limited_response()
         if limited is not None:
@@ -4251,6 +4266,7 @@ class APIServerAdapter(BasePlatformAdapter):
                 gateway_session_key=gateway_session_key,
                 **agent_overrides,
                 route=route,
+                persist=persist,
             ))
             # Ensure SSE drain loops can terminate without relying on polling
             # agent_task.done(), which can race with queue timeout checks.
@@ -4272,6 +4288,7 @@ class APIServerAdapter(BasePlatformAdapter):
                 gateway_session_key=gateway_session_key,
                 **agent_overrides,
                 route=route,
+                persist=persist,
             )
 
         idempotency_key = request.headers.get("Idempotency-Key")
@@ -6119,6 +6136,7 @@ class APIServerAdapter(BasePlatformAdapter):
         requested_runtime: Optional[Dict[str, Any]] = None,
         route_source: str = "global",
         confirmed_runtime_lock: bool = False,
+        persist: bool = True,
     ) -> tuple:
         """
         Create an agent and run a conversation in a thread executor.
@@ -6176,6 +6194,7 @@ class APIServerAdapter(BasePlatformAdapter):
                         route=route,
                         session_model=session_model,
                         confirmed_runtime_lock=confirmed_runtime_lock,
+                        persist=persist,
                     )
                     if agent_ref is not None:
                         agent_ref[0] = agent

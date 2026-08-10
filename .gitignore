@@ -11,7 +11,9 @@ act/
 .venv/
 .venv
 .vscode/
+.worktrees/
 .env
+.env.hub
 .op.env
 .env.local
 .env.development.local

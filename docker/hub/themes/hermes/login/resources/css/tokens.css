@@ -1,0 +1,47 @@
+:root {
+  color-scheme: dark;
+
+  /* Canonical Hermes palette */
+  --bg: #080808;
+  --panel: #0e0e0e;
+  --panel-2: #141414;
+  --panel-3: #1a1a1a;
+  --line: #242424;
+  --line-strong: #343434;
+  --text: #f3f3f3;
+  --muted: #929292;
+  --muted-2: #626262;
+  --accent: #e21d2d;
+  --accent-hover: #f22a3a;
+  --accent-ink: #ffffff;
+  --danger: var(--accent);
+  --status-idle: var(--muted);
+  --status-done: var(--text);
+
+  /* Shared shape, rhythm and typography */
+  --font-sans: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --radius-xs: 6px;
+  --radius-sm: 7px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius: var(--radius-md);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --control-height: 40px;
+  --shadow: 0 24px 70px rgba(0, 0, 0, .55);
+
+  /* Keycloak aliases */
+  --hermes-bg: var(--bg);
+  --hermes-panel: var(--panel);
+  --hermes-panel-raised: var(--panel-2);
+  --hermes-line: var(--line);
+  --hermes-line-strong: var(--line-strong);
+  --hermes-text: var(--text);
+  --hermes-muted: var(--muted);
+  --hermes-red: var(--accent);
+  --hermes-red-hover: var(--accent-hover);
+}
