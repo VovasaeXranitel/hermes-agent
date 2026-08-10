@@ -7,6 +7,7 @@ __pycache__/
 .venv/
 .venv
 .vscode/
+.worktrees/
 .env
 .env.hub
 .op.env
