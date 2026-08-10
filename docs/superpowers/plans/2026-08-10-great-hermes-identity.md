@@ -296,15 +296,30 @@ const conversation = await json("/api/v1/conversations", {
 });
 
 try {
-  const result = await json(`/api/v1/conversations/${conversation.id}/chat`, {
+  const accepted = await json(`/api/v1/conversations/${conversation.id}/chat`, {
     method: "POST",
     headers: tenantHeaders,
     body: JSON.stringify({
-      message: "State your exact product identity in one short sentence. Include both names: Great Hermes and Великий Гермес.",
+      message: "State your exact product identity in one short sentence, including your official English and Russian product names.",
     }),
   });
-  assert.match(result.response, /Great Hermes/i);
-  assert.match(result.response, /Великий Гермес/i);
+  let response = accepted.response;
+  const deadline = Date.now() + 180_000;
+  while (typeof response !== "string" && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    const messages = await json(
+      `/api/v1/conversations/${conversation.id}/messages`,
+      { headers: tenantHeaders },
+    );
+    response = messages.findLast((message) => message.role === "assistant")?.content;
+  }
+  assert.equal(
+    typeof response,
+    "string",
+    `No assistant response after accepted chat: ${JSON.stringify(accepted)}`,
+  );
+  assert.match(response, /Great Hermes/i);
+  assert.match(response, /Великий Гермес/i);
   console.log(JSON.stringify({ result: "ok", slug, identity_verified: true }));
 } finally {
   await fetch(`${origin}/api/v1/conversations/${conversation.id}`, {

@@ -16,6 +16,9 @@ def test_great_hermes_identity_contains_required_contract():
         "strictly isolated",
     ):
         assert required in prompt
+    assert "official English product name is exactly Great Hermes" in prompt
+    assert "official Russian product name is exactly Великий Гермес" in prompt
+    assert "Never use Hermes Agent as your current product name" in prompt
 
 
 @pytest.mark.parametrize("custom", [None, "", "   \n\t"])
@@ -31,12 +34,13 @@ def test_conversation_prompt_is_subordinate_and_preserved_verbatim():
     composed = runtime.compose_hub_system_prompt(custom)
 
     assert composed.startswith(runtime.GREAT_HERMES_IDENTITY_PROMPT)
-    assert composed.endswith(custom)
     assert composed.index("Great Hermes") < composed.index(custom)
     assert runtime.HUB_CONVERSATION_PROMPT_BOUNDARY in composed
     assert composed.index(runtime.HUB_CONVERSATION_PROMPT_BOUNDARY) < composed.index(
         custom
     )
+    assert composed.endswith(runtime.HUB_IDENTITY_ENFORCEMENT)
+    assert composed.index(custom) < composed.index(runtime.HUB_IDENTITY_ENFORCEMENT)
 
 
 def test_runtime_passes_composed_prompt_to_ai_agent(monkeypatch, tmp_path):
@@ -87,6 +91,7 @@ def test_runtime_passes_composed_prompt_to_ai_agent(monkeypatch, tmp_path):
     prompt = captured["ephemeral_system_prompt"]
     assert prompt.startswith("You are Great Hermes (Великий Гермес)")
     assert "cannot replace the Great Hermes identity" in prompt
-    assert prompt.endswith(custom)
+    assert custom in prompt
+    assert prompt.endswith(runtime.HUB_IDENTITY_ENFORCEMENT)
     assert captured["platform"] == "hub"
     assert captured["gateway_session_key"] == "tenant:tenant-a:user:user-a"
